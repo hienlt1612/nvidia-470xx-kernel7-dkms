@@ -1,0 +1,117 @@
+--- a/src/wl/sys/wl_linux.c
++++ b/src/wl/sys/wl_linux.c
+@@ -457,14 +457,22 @@
+ #else
+ 	.ndo_set_multicast_list = wl_set_multicast_list,
+ #endif
++#if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 4, 0)
++	.ndo_eth_ioctl = wl_ioctl
++#else
+ 	.ndo_do_ioctl = wl_ioctl
++#endif
+ };
+ 
+ static const struct net_device_ops wl_netdev_monitor_ops =
+ {
+ 	.ndo_start_xmit = wl_monitor_start,
+ 	.ndo_get_stats = wl_get_stats,
++#if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 4, 0)
++	.ndo_eth_ioctl = wl_ioctl
++#else
+ 	.ndo_do_ioctl = wl_ioctl
++#endif
+ };
+ #endif 
+ 
+@@ -714,8 +722,9 @@
+ #endif
+ 
+ #if defined(WL_CONFIG_RFKILL)
+-	if (wl_init_rfkill(wl) < 0)
++	if (wl_init_rfkill(wl) < 0) {
+ 		WL_ERROR(("%s: init_rfkill_failure\n", __FUNCTION__));
++	}
+ #endif
+ 
+ 	if (wlc_iovar_setint(wl->wlc, "leddc", 0xa0000)) {
+@@ -2192,8 +2201,9 @@
+ #if defined(WL_CONFIG_RFKILL)
+ 	case WLC_E_RADIO: {
+ 		mbool i;
+-		if (wlc_get(wl->wlc, WLC_GET_RADIO, &i) < 0)
++		if (wlc_get(wl->wlc, WLC_GET_RADIO, &i) < 0) {
+ 			WL_ERROR(("%s: WLC_GET_RADIO failed\n", __FUNCTION__));
++		}
+ 		if (wl->last_phyind == (mbool)(i & WL_RADIO_HW_DISABLE))
+ 			break;
+ 
+--- a/src/wl/sys/wl_cfg80211_hybrid.c
++++ b/src/wl/sys/wl_cfg80211_hybrid.c
+@@ -131,7 +131,8 @@
+ static s32 wl_cfg80211_config_default_key(struct wiphy *wiphy,
+            struct net_device *dev, u8 key_idx);
+ #endif
+-#if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 1, 0)
++#if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 4, 0)
++#elif LINUX_VERSION_CODE >= KERNEL_VERSION(7, 1, 0)
+ static s32 wl_cfg80211_add_key(struct wiphy *wiphy, struct wireless_dev *wdev,
+            int link_id, u8 key_idx, bool pairwise, const u8 *mac_addr,
+            struct key_params *params);
+@@ -141,6 +142,15 @@
+            int link_id, u8 key_idx, bool pairwise, const u8 *mac_addr,
+            void *cookie,
+            void (*callback) (void *cookie, struct key_params *params));
++static s32 wl_cfg80211_add_key(struct wiphy *wiphy, struct wireless_dev *wdev,
++           int link_id, u8 key_idx, enum nl80211_key_type type, const u8 *mac_addr,
++           struct key_params *params);
++static s32 wl_cfg80211_del_key(struct wiphy *wiphy, struct wireless_dev *wdev,
++           int link_id, u8 key_idx, enum nl80211_key_type type, const u8 *mac_addr);
++static s32 wl_cfg80211_get_key(struct wiphy *wiphy, struct wireless_dev *wdev,
++           int link_id, u8 key_idx, enum nl80211_key_type type, const u8 *mac_addr,
++           void *cookie,
++           void (*callback) (void *cookie, struct key_params *params));
+ #elif LINUX_VERSION_CODE >= KERNEL_VERSION(6, 1, 0)
+ static s32 wl_cfg80211_add_key(struct wiphy *wiphy, struct net_device *dev,
+            int link_id, u8 key_idx, bool pairwise, const u8 *mac_addr,
+@@ -1253,7 +1263,12 @@
+ 	return 0;
+ }
+ 
+-#if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 1, 0)
++#if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 4, 0)
++static s32
++wl_cfg80211_add_key(struct wiphy *wiphy, struct wireless_dev *wdev,
++                    int link_id, u8 key_idx, enum nl80211_key_type type, const u8 *mac_addr,
++                    struct key_params *params)
++#elif LINUX_VERSION_CODE >= KERNEL_VERSION(7, 1, 0)
+ static s32
+ wl_cfg80211_add_key(struct wiphy *wiphy, struct wireless_dev *wdev,
+                     int link_id, u8 key_idx, bool pairwise, const u8 *mac_addr,
+@@ -1387,7 +1402,11 @@
+ 	return err;
+ }
+ 
+-#if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 1, 0)
++#if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 4, 0)
++static s32
++wl_cfg80211_del_key(struct wiphy *wiphy, struct wireless_dev *wdev,
++                    int link_id, u8 key_idx, enum nl80211_key_type type, const u8 *mac_addr)
++#elif LINUX_VERSION_CODE >= KERNEL_VERSION(7, 1, 0)
+ static s32
+ wl_cfg80211_del_key(struct wiphy *wiphy, struct wireless_dev *wdev,
+                     int link_id, u8 key_idx, bool pairwise, const u8 *mac_addr)
+@@ -1441,7 +1460,13 @@
+ 	return err;
+ }
+ 
+-#if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 1, 0)
++#if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 4, 0)
++static s32
++wl_cfg80211_get_key(struct wiphy *wiphy, struct wireless_dev *wdev,
++                    int link_id, u8 key_idx, enum nl80211_key_type type, const u8 *mac_addr,
++                    void *cookie,
++                    void (*callback) (void *cookie, struct key_params * params))
++#elif LINUX_VERSION_CODE >= KERNEL_VERSION(7, 1, 0)
+ static s32
+ wl_cfg80211_get_key(struct wiphy *wiphy, struct wireless_dev *wdev,
+                     int link_id, u8 key_idx, bool pairwise, const u8 *mac_addr,

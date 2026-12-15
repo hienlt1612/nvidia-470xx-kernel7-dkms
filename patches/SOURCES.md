@@ -69,8 +69,25 @@ missing `#include <linux/version.h>` in `common/inc/nv-timer.h`.
 **Prefer a real `Module.symvers`** (build `vmlinux` once) over patching probes one by one:
 a wrong probe can also pick a branch that compiles but misbehaves, and that fails silently.
 
-## `patches/broadcom-sta/0001-strncpy-removed-in-linux-7.2.patch`
+## `patches/broadcom-sta/`
+
+### `0001-strncpy-removed-in-linux-7.2.patch`
 
 Written for this repo. `strncpy` was removed from the kernel in v7.2; replaces all five
 call sites with `strscpy`, and makes `osl_strncpy()` return `d` because `strscpy` returns
 `ssize_t`, not `char *`.
+
+### `0002-linux7.4-api-updates.patch`
+
+Written for this repo. Kernel 7.4 removed/changed three APIs `wl` still used:
+
+| Site | Change |
+|---|---|
+| `wl_linux.c` (2 call sites) | `net_device_ops.ndo_do_ioctl` → `ndo_eth_ioctl` (identical signature) |
+| `wl_cfg80211_hybrid.c` `add_key`/`get_key`/`del_key` | `bool pairwise` → `enum nl80211_key_type type` |
+| `wl_linux.c` (2 `if` statements) | `-Werror=empty-body`: `WL_ERROR()` expands to nothing without `BCMDBG_ERR` |
+
+The key handlers never read that argument, so only the signature moves — a new
+`>= 7.4` branch was added to the prototype block and to each definition's versioned
+signature chain; the shared body is untouched. Everything stays behind
+`LINUX_VERSION_CODE` guards, so the same source still builds on 6.x and 7.3.

@@ -5,8 +5,10 @@ Quadro K5000)** building on **Linux kernel 7.x**, plus the matching **broadcom-s
 fix. Debian's `nvidia-tesla-470` package builds fine on 6.18 and dies on 7.x in four
 independent ways; this repo carries the missing fixes.
 
-Status: **built and installed** for `7.3.9-x64v2-xanmod1` (compile + DKMS install
-verified; boot/GPU-load not yet exercised on 7.x).
+Status: **built and installed** for `7.4.0-rc7` (mainline rc, header-only tree + one
+`vmlinux` build for a real `Module.symvers`), `7.3.9-x64v2-xanmod1` and the 6.x kernels —
+both `nvidia-tesla-470` and `broadcom-sta`, no regressions. Branch **`kernel-7.4`** carries
+the 7.4 work. Boot/GPU-load still untested on 7.x.
 
 ## Why it breaks
 

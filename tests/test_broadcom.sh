@@ -17,6 +17,11 @@ dpkg-deb -x "$TMP"/broadcom-sta-dkms_*.deb "$TMP/bc"
 BC=$(ls -d "$TMP"/bc/usr/src/broadcom-sta-* | head -1)
 note "pristine source extracted" OK
 
+# brace counts BEFORE patching: the file is not balanced to begin with (braces inside
+# string literals and comments), so the test compares the delta the patches introduce
+OB=$(tr -cd '{' < "$BC/src/wl/sys/wl_linux.c" | wc -c)
+OC=$(tr -cd '}' < "$BC/src/wl/sys/wl_linux.c" | wc -c)
+
 # live = strncpy( call sites in .c files only, excluding comment lines.
 # Headers are excluded on purpose: they contain conditional compat macros
 # (#define strncpy(d,s,n) osl_strncpy(...)) that are not expanded on kernel 7.x.
@@ -52,5 +57,27 @@ printf '  %-58s %s\n' "strscpy() calls after" "$n"
 grep -q 'return (d);' "$BC/src/shared/linux_osl.c" \
   && note "osl_strncpy returns char* (strscpy returns ssize_t)" OK \
   || note "osl_strncpy returns char* (strscpy returns ssize_t)" FAIL
+
+echo "-- 7.4 API updates (0002) --"
+grep -q 'ndo_eth_ioctl = wl_ioctl' "$BC/src/wl/sys/wl_linux.c" \
+  && note "ndo_do_ioctl -> ndo_eth_ioctl guarded" OK \
+  || note "ndo_do_ioctl -> ndo_eth_ioctl guarded" FAIL
+[ "$(grep -c 'ndo_do_ioctl = wl_ioctl' "$BC/src/wl/sys/wl_linux.c")" -eq 2 ] \
+  && note "old ndo_do_ioctl kept in #else branch" OK \
+  || note "old ndo_do_ioctl kept in #else branch" FAIL
+grep -q 'enum nl80211_key_type type' "$BC/src/wl/sys/wl_cfg80211_hybrid.c" \
+  && note "cfg80211 key ops take nl80211_key_type" OK \
+  || note "cfg80211 key ops take nl80211_key_type" FAIL
+grep -q 'wl_init_rfkill(wl) < 0) {' "$BC/src/wl/sys/wl_linux.c" \
+  && note "empty-body ifs are braced" OK \
+  || note "empty-body ifs are braced" FAIL
+
+# braces: the patches must not change the file's brace balance (delta, not absolute —
+# pristine wl_linux.c already has 5 more '{' than '}' because of braces in strings)
+o=$(tr -cd '{' < "$BC/src/wl/sys/wl_linux.c" | wc -c)
+c=$(tr -cd '}' < "$BC/src/wl/sys/wl_linux.c" | wc -c)
+do_=$((o - OB)); dc=$((c - OC))
+[ "$do_" -eq "$dc" ] && note "brace delta balanced (+$do_/{ +$dc/})" OK \
+                     || note "brace delta balanced (+$do_/ vs +$dc/})" FAIL
 
 exit $fail

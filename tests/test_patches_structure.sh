@@ -18,6 +18,7 @@ for f in \
   patches/local/0002-local-fixes-drm-modeset-linux7.patch \
   patches/local/0003-timer-delete-symvers-fallback.patch \
   patches/broadcom-sta/0001-strncpy-removed-in-linux-7.2.patch \
+  patches/broadcom-sta/0002-linux7.4-api-updates.patch \
   scripts/apply.sh scripts/apply-broadcom.sh scripts/install.sh \
   scripts/install-kernel-headers.sh scripts/apply-buildtime.sh \
   scripts/dkms-build-env.conf
