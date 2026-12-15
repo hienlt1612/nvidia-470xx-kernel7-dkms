@@ -5,10 +5,11 @@ Quadro K5000)** building on **Linux kernel 7.x**, plus the matching **broadcom-s
 fix. Debian's `nvidia-tesla-470` package builds fine on 6.18 and dies on 7.x in four
 independent ways; this repo carries the missing fixes.
 
-Status: **built and installed** for `7.4.0-rc7` (mainline rc, header-only tree + one
-`vmlinux` build for a real `Module.symvers`), `7.3.9-x64v2-xanmod1` and the 6.x kernels —
-both `nvidia-tesla-470` and `broadcom-sta`, no regressions. Branch **`kernel-7.4`** carries
-the 7.4 work. Boot/GPU-load still untested on 7.x.
+Status: **built, installed and booted** on `7.3.9-x64v2-xanmod1` — NVIDIA470.256.02 loads,
+`nvidia-smi` reports the Quadro K5000, `wl` installed, no patch/compile errors in dmesg.
+Also installed (compile-verified) for `7.4.0-rc7` and the 6.x kernels — both
+`nvidia-tesla-470` and `broadcom-sta`, no regressions. Branch **`kernel-7.4`** carries the
+7.4 work; `master` tracks it. Boot/GPU-load on7.4.0-rc7 itself is still untested.
 
 ## Why it breaks
 
@@ -115,10 +116,24 @@ tests/run_tests.sh --quick   # skip the two tests that download a source package
 | `test_patches_structure.sh` | files present, relative labels, no absolute paths, complete upstream chain |
 | `test_build_env.sh` | clang selection picks clang 19 for 6.x and default clang for 7.x, incl. unknown versions |
 | `test_apply.sh` | whole set applies to a **pristine** Debian source, content assertions, `--revert` works |
-| `test_broadcom.sh` | 5 live `strncpy()` calls are gone and `osl_strncpy` still returns `char *` |
+| `test_broadcom.sh` | the 5 `strncpy()` call sites are gone, `osl_strncpy` still returns `char *`, and the 7.4 guards landed (brace **delta** balanced — pristine `wl_linux.c` is already off by 5) |
 
 The two download tests fetch the official `.deb` into a temp dir and **skip** (exit 0)
 when offline, so `run_tests.sh` stays green in a sandbox.
+
+### DKMS rebuild gotcha
+
+`dkms install -k <k> --force` rebuilds and installs in one step. If you split it —
+`dkms build --force` then `dkms install` **without** `--force` — the second step can skip
+the copy and `dkms status` ends with `(Differences between built and installed modules)`
+while the `.ko` on disk is still the old one. Always re-run `dkms install … --force` after
+a manual build, and confirm with `modinfo -F vermagic <ko>` plus a fresh
+`ls -l --time-style=+%H:%M`.
+
+DKMS also deletes `build/` after a successful install, so the patched tree cannot be
+inspected afterwards — capture `dkms build` stdout instead: it prints one
+`Applying patch X… done` line per entry in `dkms.conf`'s `PATCH=(…)` (54 on this box,
+including our `0003`).
 
 ## Rollback
 
