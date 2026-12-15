@@ -1,0 +1,54 @@
+--- a/nvidia-drm/nvidia-drm-priv.h
++++ b/nvidia-drm/nvidia-drm-priv.h
+@@ -34,6 +34,19 @@
+ #define drm_atomic_commit_free            drm_atomic_state_free
+ #define drm_atomic_commit_default_clear   drm_atomic_state_default_clear
+ #define drm_atomic_commit_default_release drm_atomic_state_default_release
++#else
++/* kernel >= 7.2: struct/functions renamed drm_atomic_state -> drm_atomic_commit.
++ * Map the old names the NVIDIA source still uses onto the new ones.
++ * drm_atomic_commit_free() does not exist -> drm_atomic_commit_put() releases
++ * the reference the same way. */
++#define drm_atomic_state                  drm_atomic_commit
++#define drm_atomic_state_alloc            drm_atomic_commit_alloc
++#define drm_atomic_state_init             drm_atomic_commit_init
++#define drm_atomic_state_free             drm_atomic_commit_put
++#define drm_atomic_state_put              drm_atomic_commit_put
++#define drm_atomic_state_clear            drm_atomic_commit_clear
++#define drm_atomic_state_default_clear    drm_atomic_commit_default_clear
++#define drm_atomic_state_default_release  drm_atomic_commit_default_release
+ #endif
+ 
+ #if defined(NV_DRM_AVAILABLE)
+--- a/nvidia-drm/nvidia-drm-helper.c
++++ b/nvidia-drm/nvidia-drm-helper.c
+@@ -31,6 +31,19 @@
+ 
+ #include "nvmisc.h"
+ 
++#include <linux/version.h>
++/* Rel. commit "drm: Rename struct drm_atomic_state to drm_atomic_commit"
++ * (Maxime Ripard, 27 Apr 2026). This file does not include nvidia-drm-priv.h,
++ * so it needs its own mapping for kernel >= 7.2. */
++#if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 2, 0)
++#define drm_atomic_state            drm_atomic_commit
++#define drm_atomic_state_alloc      drm_atomic_commit_alloc
++#define drm_atomic_state_init       drm_atomic_commit_init
++#define drm_atomic_state_free       drm_atomic_commit_put
++#define drm_atomic_state_put        drm_atomic_commit_put
++#define drm_atomic_state_clear      drm_atomic_commit_clear
++#endif
++
+ #if defined(NV_DRM_ATOMIC_MODESET_AVAILABLE)
+ 
+ #if defined(NV_DRM_DRMP_H_PRESENT)
+--- a/nvidia-modeset/nvidia-modeset-linux.c
++++ b/nvidia-modeset/nvidia-modeset-linux.c
+@@ -9,6 +9,7 @@
+  */
+ 
+ #include <linux/module.h>
++#include <linux/version.h>
+ #include <linux/kernel.h>
+ #include <linux/slab.h>
+ #include <linux/string.h>

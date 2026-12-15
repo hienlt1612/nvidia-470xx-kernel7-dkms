@@ -1,0 +1,48 @@
+--- a/patches/0071-backport-nv_vma_start_write-changes-from-570.169.patch
++++ b/patches/0071-backport-nv_vma_start_write-changes-from-570.169.patch
+@@ -82,13 +82,13 @@
+ +#if !NV_CAN_CALL_VMA_START_WRITE
+ +static NvBool nv_vma_enter_locked(struct vm_area_struct *vma, NvBool detaching)
+ +{
+-+    NvU32 tgt_refcnt = VMA_LOCK_OFFSET;
+++    NvU32 tgt_refcnt = VM_REFCNT_EXCLUDE_READERS_FLAG;
+ +    NvBool interrupted = NV_FALSE;
+ +    if (!detaching)
+ +    {
+ +        tgt_refcnt++;
+ +    }
+-+    if (!refcount_add_not_zero(VMA_LOCK_OFFSET, &vma->vm_refcnt))
+++    if (!refcount_add_not_zero(VM_REFCNT_EXCLUDE_READERS_FLAG, &vma->vm_refcnt))
+ +    {
+ +        return NV_FALSE;
+ +    }
+@@ -118,7 +118,7 @@
+ +    if (interrupted)
+ +    {
+ +        // Clean up on error: release refcount and dep_map
+-+        refcount_sub_and_test(VMA_LOCK_OFFSET, &vma->vm_refcnt);
+++        refcount_sub_and_test(VM_REFCNT_EXCLUDE_READERS_FLAG, &vma->vm_refcnt);
+ +        rwsem_release(&vma->vmlock_dep_map, _RET_IP_);
+ +        return NV_FALSE;
+ +    }
+@@ -132,9 +132,9 @@
+ + */
+ +void nv_vma_start_write(struct vm_area_struct *vma)
+ +{
+-+    NvU32 mm_lock_seq;
+++    NvU32 mm_lock_seq = (NvU32)__vma_raw_mm_seqnum(vma);
+ +    NvBool locked;
+-+    if (__is_vma_write_locked(vma, &mm_lock_seq))
+++    if (__is_vma_write_locked(vma))
+ +        return;
+ +
+ +    locked = nv_vma_enter_locked(vma, NV_FALSE);
+@@ -143,7 +143,7 @@
+ +    if (locked)
+ +    {
+ +        NvBool detached;
+-+        detached = refcount_sub_and_test(VMA_LOCK_OFFSET, &vma->vm_refcnt);
+++        detached = refcount_sub_and_test(VM_REFCNT_EXCLUDE_READERS_FLAG, &vma->vm_refcnt);
+ +        rwsem_release(&vma->vmlock_dep_map, _RET_IP_);
+ +        WARN_ON_ONCE(detached);
+ +    }
