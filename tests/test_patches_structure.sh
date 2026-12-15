@@ -13,10 +13,13 @@ for f in \
   patches/upstream/nvidia-470xx-fix-linux-7.2-part2.patch \
   patches/upstream/nvidia-470xx-fix-linux-7.2-part3.patch \
   patches/upstream/nvidia-470xx-fix-linux-7.3.patch \
+  patches/upstream/nvidia-470xx-fix-linux-7.4.patch \
   patches/local/0001-fix-debian-0071-vma-lock-for-linux7.patch \
   patches/local/0002-local-fixes-drm-modeset-linux7.patch \
+  patches/local/0003-timer-delete-symvers-fallback.patch \
   patches/broadcom-sta/0001-strncpy-removed-in-linux-7.2.patch \
   scripts/apply.sh scripts/apply-broadcom.sh scripts/install.sh \
+  scripts/install-kernel-headers.sh scripts/apply-buildtime.sh \
   scripts/dkms-build-env.conf
 do
   [ -f "$HERE/$f" ] && note "exists $f" OK || note "exists $f" MISSING
@@ -44,7 +47,7 @@ grep -q '^--- a/patches/0071-backport-nv_vma_start_write' \
 
 # 5. upstream chain is the full set we validated
 n=$(ls "$HERE"/patches/upstream/nvidia-470xx-fix-linux-*.patch | wc -l)
-[ "$n" -eq 5 ] && note "upstream chain has 5 patches" OK \
-               || note "upstream chain has 5 patches (got $n)" FAIL
+[ "$n" -eq 6 ] && note "upstream chain has 6 patches" OK \
+               || note "upstream chain has 6 patches (got $n)" FAIL
 
 exit $fail

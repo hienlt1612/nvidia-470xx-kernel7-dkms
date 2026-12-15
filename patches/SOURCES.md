@@ -12,6 +12,7 @@ the same chain the AUR `nvidia-470xx-dkms` package uses.
 | `nvidia-470xx-fix-linux-7.2-part2.patch` | same | `drm_atomic_state` → `drm_atomic_commit` rename shim (conftest + `priv.h`) |
 | `nvidia-470xx-fix-linux-7.2-part3.patch` | same | `strncpy` removal (kernel 7.2) in `os-interface.c` and friends |
 | `nvidia-470xx-fix-linux-7.3.patch` | same | `acpi_bus_register_driver` removal (kernel 7.3) in `nv-acpi.c` |
+| `nvidia-470xx-fix-linux-7.4.patch` | same | `drm/plane: Remove reset` + `drm/crtc: Remove reset` (kernel 7.4) in `nvidia-drm-crtc.c` |
 
 Fetched 2026-12-15 from `master`. Re-fetch and diff if you need a newer revision.
 
@@ -42,7 +43,6 @@ references `__vma_start_write`, which is `EXPORT_SYMBOL_GPL`, and the module dec
 `MODULE_LICENSE("NVIDIA")`. Modpost rejects that, so the fallback has to be ported.
 
 ### `0002-local-fixes-drm-modeset-linux7.patch`
-
 - `nvidia-drm-priv.h`: add the `#else` (kernel >= 7.2) branch mapping the old
   `drm_atomic_state*` names onto `drm_atomic_commit*`. `drm_atomic_commit_free()` does not
   exist, so `drm_atomic_state_free` maps to `drm_atomic_commit_put()`.
@@ -51,6 +51,23 @@ references `__vma_start_write`, which is `EXPORT_SYMBOL_GPL`, and the module dec
 - `nvidia-modeset-linux.c`: add `#include <linux/version.h>`. Without it both
   `LINUX_VERSION_CODE` and `KERNEL_VERSION` evaluate to 0, the `#else` branch is taken and
   the removed `strncpy()` gets called — one missing include, two errors.
+
+### `0003-timer-delete-symvers-fallback.patch` — **build-time only**
+
+Cannot go through `apply.sh`: it patches text that Debian's `patches/0066-backport-nv_timer_delete_sync-*.patch`
+*adds during the build*, so the target lines do not exist in the source tree. Register it with
+`sudo scripts/apply-buildtime.sh`, which copies it into `<src>/patches/` and appends it to
+`dkms.conf`'s `PATCH=(...)`.
+
+Root cause is the same as the `nv-caps.c` `sys_close` failure: conftest decides
+`NV_IS_EXPORT_SYMBOL_PRESENT_*` by grepping `Module.symvers`, and a header-only tree
+(`make modules_prepare`) has none — so every symbol probe answers "not present" and the
+`#else` branch is taken. On kernel >= 7.4 that branch calls `del_timer_sync()`, which no
+longer exists. The fix adds a version fallback (`>= 6.15` → `timer_delete_sync`) and the
+missing `#include <linux/version.h>` in `common/inc/nv-timer.h`.
+
+**Prefer a real `Module.symvers`** (build `vmlinux` once) over patching probes one by one:
+a wrong probe can also pick a branch that compiles but misbehaves, and that fails silently.
 
 ## `patches/broadcom-sta/0001-strncpy-removed-in-linux-7.2.patch`
 

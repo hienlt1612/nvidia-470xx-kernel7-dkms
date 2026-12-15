@@ -28,17 +28,23 @@ patches/
   local/        this repo's fixes:
                   0001  rewrites Debian's patches/0071 VMA-lock backport for >= 7.0
                   0002  DRM atomic rename shim + #include <linux/version.h>
+                  0003  timer_delete_sync version fallback (BUILD-TIME only, see below)
   broadcom-sta/ 0001  strncpy -> strscpy (5 call sites)
 scripts/
-  apply.sh            patch an NVIDIA DKMS source tree (also --dry-run / --revert)
-  apply-broadcom.sh   patch a broadcom-sta source tree
-  install.sh          end-to-end (root): clang selection -> patch -> dkms install
-  dkms-build-env.conf per-kernel clang selection, install to /etc/dkms/
+  apply.sh                 patch an NVIDIA DKMS source tree (--dry-run copies the tree,
+                           --revert is idempotent and runs backwards)
+  apply-buildtime.sh       wire a build-time patch into dkms.conf's PATCH=(...)
+  apply-broadcom.sh        patch a broadcom-sta source tree
+  install.sh               end-to-end (root): clang selection -> patch -> dkms install
+  install-kernel-headers.sh  turn any kernel source tree into DKMS-ready headers
+  dkms-build-env.conf      per-kernel clang selection + IGNORE_MISSING_MODULE_SYMVERS
 tests/            run_tests.sh + 4 test scripts
 docs/             porting notes (the full reasoning behind each fix)
 ```
 
-All patches apply with **`-p1`** and use relative `a/` `b/` labels.
+All source-level patches apply with **`-p1`** and use relative `a/` `b/` labels.
+`0003` is different: it patches text Debian's `0066-*.patch` only creates *during* the
+build, so it is registered with `apply-buildtime.sh` instead.
 
 ## Install
 
@@ -46,7 +52,30 @@ All patches apply with **`-p1`** and use relative `a/` `b/` labels.
 sudo scripts/install.sh 7.3.9-x64v2-xanmod1 --broadcom
 ```
 
-or step by step:
+### Kernel that is not packaged for your distro (mainline rc, custom build)
+
+```sh
+# 1. get the source, e.g. linux-7.4-rc7
+curl -L -o linux-7.4-rc7.tar.gz https://github.com/torvalds/linux/archive/refs/tags/v7.4-rc7.tar.gz
+tar -xzf linux-7.4-rc7.tar.gz
+
+# 2. turn it into DKMS headers (defconfig + modules_prepare + the symlinks DKMS wants)
+sudo scripts/install-kernel-headers.sh ./linux-7.4-rc7
+
+# 3. patches + build-time patch registration, then build
+sudo scripts/apply-buildtime.sh
+sudo dkms install nvidia-tesla-470/470.256.02 -k 7.4.0-rc7 --force
+```
+
+`dkms-build-env.conf` exports `IGNORE_MISSING_MODULE_SYMVERS=1` because
+`modules_prepare` produces no `Module.symvers`. That is enough to *compile*, but see
+`docs/porting-notes.md` §8: NVIDIA's conftest greps that file for
+`NV_IS_EXPORT_SYMBOL_PRESENT_*`, so on a header-only tree every symbol probe answers
+"not present" and the wrong branch is taken. Building `vmlinux` once gives a real
+`Module.symvers` and removes the whole class of problem — do that when you intend to
+actually boot the kernel, not just to compile against it.
+
+### Step by step (packaged kernel)
 
 ```sh
 #1. compiler selection (must come first — the postinst build needs it)

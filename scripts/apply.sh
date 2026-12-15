@@ -29,12 +29,23 @@ done
 HERE=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 DIR="$HERE/patches"
 
+# A dry-run must still be sequential: patches after the first one depend on the
+# changes made by earlier ones, and a plain `patch --dry-run` never modifies anything.
+# So dry-run = copy the tree to a temp dir and apply for real there.
+TARGET="$SRC"
+if [ -n "$DRY" ]; then
+  TARGET=$(mktemp -d)
+  trap 'rm -rf "$TARGET"' EXIT
+  cp -a "$SRC/." "$TARGET/"
+fi
+
 # forward order; paths are relative to $DIR
 PATCHES="upstream/nvidia-470xx-fix-linux-7.0.patch
 upstream/nvidia-470xx-fix-linux-7.2-part1.patch
 upstream/nvidia-470xx-fix-linux-7.2-part2.patch
 upstream/nvidia-470xx-fix-linux-7.2-part3.patch
 upstream/nvidia-470xx-fix-linux-7.3.patch
+upstream/nvidia-470xx-fix-linux-7.4.patch
 local/0001-fix-debian-0071-vma-lock-for-linux7.patch
 local/0002-local-fixes-drm-modeset-linux7.patch"
 
@@ -48,12 +59,26 @@ fi
 
 for p in $ORDER; do
   printf '  %-58s' "$(basename "$p")"
+  # No -dry-run passed to patch(1): in dry-run mode $TARGET is already a throwaway
+  # copy, so the patches must actually modify it for the sequence to be meaningful.
   if [ -n "$REVERT" ]; then
-    ok=$(patch -p1 -R $DRY -d "$SRC" -i "$DIR/$p" --no-backup-if-mismatch >/dev/null 2>&1 && echo y || echo n)
+    # Idempotent: undo what is actually there. A patch that is not applied (for
+    # example a newer patch after the tree was last patched) is skipped, and only a
+    # real mismatch is a failure.
+    if patch -p1 -R -d "$TARGET" -i "$DIR/$p" --no-backup-if-mismatch >/dev/null 2>&1; then
+      echo "reverted"
+    elif patch -p1 -d "$TARGET" -i "$DIR/$p" --no-backup-if-mismatch >/dev/null 2>&1; then
+      echo "skipped (not applied)"
+    else
+      echo "FAILED"; exit 1
+    fi
   else
-    ok=$(patch -p1 $DRY -d "$SRC" -i "$DIR/$p" --no-backup-if-mismatch >/dev/null 2>&1 && echo y || echo n)
+    if patch -p1 -d "$TARGET" -i "$DIR/$p" --no-backup-if-mismatch >/dev/null 2>&1; then
+      echo "ok"
+    else
+      echo "FAILED"; exit 1
+    fi
   fi
-  if [ "$ok" = y ]; then echo "ok"; else echo "FAILED"; exit 1; fi
 done
 
 if [ -n "$DRY" ]; then

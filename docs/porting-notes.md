@@ -110,3 +110,29 @@ Five `strncpy()` call sites in `src/**/*.c`. Headers keep conditional compat mac
 (`#define strncpy(d,s,n) osl_strncpy(...)`) that are not expanded on 7.x — the test
 counts `.c` files only for that reason. `osl_strncpy()` returns `char *` while `strscpy`
 returns `ssize_t`, so the body becomes `strscpy(d, s, n); return d;`.
+
+## 8. Header-only kernel trees blind conftest (learned the hard way on 7.4-rc7)
+
+`scripts/install-kernel-headers.sh` runs `make modules_prepare`, which is enough to
+*compile* an out-of-tree module — but it produces **no `Module.symvers`**. Two separate
+things then go wrong:
+
+1. NVIDIA's `module_symvers_sanity_check` aborts before compiling. Escape:
+   `IGNORE_MISSING_MODULE_SYMVERS=1` (NVIDIA prints it in the error).
+2. **The dangerous one:** conftest decides `NV_IS_EXPORT_SYMBOL_PRESENT_*` by grepping
+   `Module.symvers`. With no file every probe answers "not present", so the `#else`
+   branch is taken even where the symbol exists. Two concrete failures seen:
+
+   | Site | Branch taken | Why it breaks |
+   |---|---|---|
+   | `nv-timer.h` `nv_timer_delete_sync()` | `del_timer_sync()` | removed outright in 7.4 |
+   | `nv-caps.c` `nv_cap_free_fd()` | `sys_close()` | not declared, implicit-decl error |
+
+   Some wrong branches still *compile* and merely misbehave at runtime — that is worse
+   than a build error, and it is why `0003` (version fallback) is a stopgap, not the fix.
+
+**The real fix is to build `vmlinux` once** so `Module.symvers` exists, then rebuild the
+module. Do this whenever you intend to boot the kernel, not only to compile against it.
+
+Symptom signature: `grep -c "error:" make.log` is small (or zero) while the build fails —
+pre-flight checks and implicit-declaration errors do not look like normal compile errors.
