@@ -1,0 +1,11 @@
+--- a/nvidia-drm/nvidia-drm-helper.c
++++ b/nvidia-drm/nvidia-drm-helper.c
+@@ -195,7 +195,7 @@
+        }
+     }
+ 
+-#if defined(NV_DRM_ATOMIC_STATE_REF_COUNTING_PRESENT)
++#if defined(NV_DRM_ATOMIC_COMMIT_REF_COUNTING_PRESENT)
+     drm_atomic_state_put(state);
+ #else
+     if (ret != 0) {

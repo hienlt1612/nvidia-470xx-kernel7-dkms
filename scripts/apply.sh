@@ -47,7 +47,8 @@ upstream/nvidia-470xx-fix-linux-7.2-part3.patch
 upstream/nvidia-470xx-fix-linux-7.3.patch
 upstream/nvidia-470xx-fix-linux-7.4.patch
 local/0001-fix-debian-0071-vma-lock-for-linux7.patch
-local/0002-local-fixes-drm-modeset-linux7.patch"
+local/0002-local-fixes-drm-modeset-linux7.patch
+local/0004-helper-c-ref-counting-rename.patch"
 
 if [ -n "$REVERT" ]; then
   ORDER=$(printf '%s\n' $PATCHES | awk '{a[NR]=$0} END{for(i=NR;i>=1;i--) print a[i]}')
